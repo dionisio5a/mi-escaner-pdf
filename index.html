@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Flow Pro - Escáner Inteligente</title>
+    
+    <!-- Configuración PWA -->
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h2'/%3E%3Cpath d='M17 3h2a2 2 0 0 1 2 2v2'/%3E%3Cpath d='M21 17v2a2 2 0 0 1-2 2h-2'/%3E%3Cpath d='M7 21H5a2 2 0 0 1-2-2v-2'/%3E%3Cpath d='M7 8h8'/%3E%3Cpath d='M7 12h10'/%3E%3Cpath d='M7 16h6'/%3E%3C/svg%3E">
+    <link id="pwa-manifest" rel="manifest" href="">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .glass-effect { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); }
+        .image-card { transition: all 0.3s ease; }
+        .image-card:hover { transform: translateY(-4px); box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.1); }
+        
+        /* Sliders */
+        .custom-slider { -webkit-appearance: none; width: 100%; height: 5px; background: #e2e8f0; border-radius: 10px; outline: none; }
+        .custom-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; background: #4f46e5; border-radius: 50%; cursor: pointer; border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+
+        #cropperModal { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Ajustes para iPhone y pantallas pequeñas */
+        @media (max-width: 768px) {
+            .editor-container { flex-direction: column; }
+            .sidebar-tools { width: 100% !important; height: auto !important; padding: 1.5rem !important; }
+            .image-area { height: 60vh !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-900">
+
+    <!-- Header -->
+    <header class="glass-effect border-b border-slate-200 sticky top-0 z-[60] px-6 py-4">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-lg shadow-indigo-100">
+                    <i data-lucide="scan-text" class="w-5 h-5"></i>
+                </div>
+                <div class="flex flex-col">
+                    <h1 class="text-xl font-bold text-slate-800 tracking-tight leading-none">PDF Flow <span class="text-indigo-600">Pro</span></h1>
+                    <span class="text-[10px] text-slate-400 font-medium mt-0.5">by Dionisio Delgado</span>
+                </div>
+            </div>
+
+            <div class="flex flex-1 max-w-lg items-center bg-slate-100 rounded-2xl px-4 py-2 border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-100 transition-all">
+                <input type="text" id="pdfNameInput" value="Documento_Final" class="bg-transparent border-none outline-none text-sm font-semibold w-full text-slate-700" placeholder="Nombre del PDF">
+                <span class="text-[10px] text-slate-400 font-bold ml-2">.PDF</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="fullscreenBtn" class="bg-white text-slate-700 border border-slate-200 p-2.5 rounded-2xl hover:bg-slate-50 transition-all shadow-sm flex items-center justify-center" title="Pantalla Completa">
+                    <i data-lucide="maximize" id="fsIcon" class="w-4 h-4"></i>
+                </button>
+                <button id="installAppBtn" class="hidden bg-slate-800 text-white px-4 py-2.5 rounded-2xl hover:bg-slate-700 transition-all font-bold text-sm flex items-center gap-2 shadow-lg">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i> Instalar
+                </button>
+                <button id="addFilesBtn" class="bg-white text-slate-700 border border-slate-200 px-5 py-2.5 rounded-2xl hover:bg-slate-50 transition-all font-bold text-sm flex items-center gap-2">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Añadir
+                </button>
+                <button id="generatePdfBtn" class="bg-indigo-600 text-white px-8 py-2.5 rounded-2xl hover:bg-indigo-700 shadow-xl shadow-indigo-100 font-bold text-sm transition-all flex items-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i> Generar PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-6 md:p-10">
+        <!-- Estado Vacío -->
+        <div id="emptyState" class="flex flex-col items-center justify-center py-40 bg-white border-2 border-dashed border-slate-200 rounded-[3rem] mt-4 shadow-sm">
+            <div class="p-6 bg-indigo-50 rounded-full mb-6 text-indigo-500">
+                <i data-lucide="file-up" class="w-12 h-12"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-slate-800">Sube tus documentos</h2>
+            <p class="text-slate-500 mt-2 mb-8 text-center max-w-xs">Puedes subir imágenes o archivos PDF para recortar y aplicar filtros inteligentes.</p>
+            <input type="file" id="fileInput" multiple accept="image/*,.pdf" class="hidden">
+            <label for="fileInput" class="cursor-pointer bg-slate-900 text-white px-10 py-4 rounded-2xl hover:bg-slate-800 transition-all font-bold flex items-center gap-3 active:scale-95">
+                <i data-lucide="plus-square" class="w-5 h-5"></i> Cargar archivos
+            </label>
+        </div>
+
+        <!-- Toolbar Superior -->
+        <div id="activeTools" class="hidden flex justify-between items-center mb-10">
+            <div class="flex items-center gap-3 bg-white px-5 py-2.5 rounded-2xl border border-slate-200 shadow-sm">
+                <i data-lucide="files" class="w-4 h-4 text-slate-400"></i>
+                <span class="text-[10px] font-black text-slate-600 uppercase tracking-widest" id="pageCount">0 PÁGINAS</span>
+            </div>
+            <button onclick="clearAll()" class="text-xs font-bold text-rose-500 flex items-center gap-2 hover:bg-rose-50 px-4 py-2 rounded-xl transition-all">
+                <i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i> Borrar Todo
+            </button>
+        </div>
+
+        <div id="imageList" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-8"></div>
+    </main>
+
+    <!-- Modal del Editor Mejorado -->
+    <div id="cropperModal" class="fixed inset-0 bg-slate-900 z-[100] hidden flex flex-col md:flex-row editor-container overflow-hidden">
+        
+        <!-- Área Visual -->
+        <div class="flex-1 relative flex items-center justify-center bg-[#0a0a0f] p-4 md:p-8 order-1 image-area">
+            <div class="absolute top-4 left-4 z-50">
+                <button id="closeCropper" class="p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full text-white transition-all shadow-xl">
+                    <i data-lucide="chevron-left" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="w-full h-full flex items-center justify-center">
+                <img id="cropperImage" class="max-w-full max-h-full opacity-0 transition-opacity duration-300">
+            </div>
+        </div>
+
+        <!-- Barra de Herramientas Lateral -->
+        <div class="w-full md:w-[320px] bg-white border-l border-slate-200 p-8 flex flex-col gap-8 order-2 h-auto md:h-full overflow-y-auto no-scrollbar sidebar-tools">
+            <div>
+                <p class="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em] mb-2">Escáner de documentos</p>
+                <h3 class="text-xl font-bold text-slate-800 mb-6">Editor de Página</h3>
+                
+                <div class="space-y-8">
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center text-xs font-bold">
+                            <span class="text-slate-600">Brillo</span>
+                            <span id="val-brightness" class="text-indigo-600">100%</span>
+                        </div>
+                        <input type="range" id="slider-brightness" min="0" max="200" value="100" class="custom-slider">
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center text-xs font-bold">
+                            <span class="text-slate-600">Contraste</span>
+                            <span id="val-contrast" class="text-indigo-600">100%</span>
+                        </div>
+                        <input type="range" id="slider-contrast" min="0" max="200" value="100" class="custom-slider">
+                    </div>
+
+                    <!-- Filtro Blanco y Negro (Limpieza) -->
+                    <button id="toggleBW" class="w-full flex items-center justify-between bg-slate-50 border border-slate-200 p-4 rounded-2xl hover:border-indigo-300 transition-all shadow-sm group">
+                        <div class="flex items-center gap-4">
+                            <div id="bw-indicator" class="w-10 h-10 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-slate-400 group-hover:text-indigo-500 transition-colors shadow-sm">
+                                <i data-lucide="wand-2" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-left">
+                                <span class="block text-xs font-bold text-slate-800">Modo Limpio</span>
+                                <span class="block text-[9px] text-slate-400 font-bold uppercase mt-1 tracking-tight">Escáner Pro</span>
+                            </div>
+                        </div>
+                        <div id="bw-switch" class="w-10 h-5 bg-slate-200 rounded-full relative transition-all">
+                            <div class="absolute top-1 left-1 w-3 h-3 bg-white rounded-full transition-all shadow-sm"></div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-3 mt-4">
+                <button id="smartCropBtn" class="w-full bg-indigo-50 text-indigo-700 py-4 rounded-2xl flex items-center justify-center gap-3 font-bold text-xs hover:bg-indigo-100 transition-all border border-indigo-100 active:scale-95 shadow-sm shadow-indigo-50">
+                    <i data-lucide="scan" class="w-5 h-5"></i> Ajuste Inteligente de Hoja
+                </button>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="rotateLeft" class="bg-slate-50 py-3 rounded-2xl text-slate-600 hover:bg-slate-100 flex justify-center border border-slate-100 transition-all"><i data-lucide="rotate-ccw" class="w-5 h-5"></i></button>
+                    <button id="rotateRight" class="bg-slate-50 py-3 rounded-2xl text-slate-600 hover:bg-slate-100 flex justify-center border border-slate-100 transition-all"><i data-lucide="rotate-cw" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+
+            <div class="mt-auto pt-6 border-t border-slate-100">
+                <button id="applyCrop" class="w-full bg-indigo-600 text-white py-4 rounded-2xl font-bold text-sm shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-[0.98]">
+                    GUARDAR CAMBIOS
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast UI -->
+    <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-8 py-4 rounded-full shadow-2xl transition-all opacity-0 translate-y-10 pointer-events-none z-[200] flex items-center gap-4">
+        <div class="w-2 h-2 bg-indigo-400 rounded-full animate-pulse"></div>
+        <span id="toastMsg" class="text-sm font-bold"></span>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        let images = [];
+        let currentIdx = -1;
+        let cropper = null;
+        
+        const el = {
+            fileInput: document.getElementById('fileInput'),
+            pdfNameInput: document.getElementById('pdfNameInput'),
+            imageList: document.getElementById('imageList'),
+            emptyState: document.getElementById('emptyState'),
+            activeTools: document.getElementById('activeTools'),
+            pageCount: document.getElementById('pageCount'),
+            cropperModal: document.getElementById('cropperModal'),
+            cropperImage: document.getElementById('cropperImage'),
+            toast: document.getElementById('toast'),
+            toastMsg: document.getElementById('toastMsg'),
+            brightness: document.getElementById('slider-brightness'),
+            contrast: document.getElementById('slider-contrast'),
+            valBrightness: document.getElementById('val-brightness'),
+            valContrast: document.getElementById('val-contrast'),
+            toggleBW: document.getElementById('toggleBW'),
+            bwSwitch: document.getElementById('bw-switch'),
+            bwIndicator: document.getElementById('bw-indicator'),
+            fullscreenBtn: document.getElementById('fullscreenBtn'),
+            fsIcon: document.getElementById('fsIcon')
+        };
+
+        lucide.createIcons();
+
+        function showToast(msg) {
+            el.toastMsg.innerText = msg;
+            el.toast.classList.replace('opacity-0', 'opacity-100');
+            el.toast.classList.replace('translate-y-10', 'translate-y-0');
+            setTimeout(() => {
+                el.toast.classList.replace('opacity-100', 'opacity-0');
+                el.toast.classList.replace('translate-y-0', 'translate-y-10');
+            }, 3000);
+        }
+
+        // --- Carga de Archivos ---
+        el.fileInput.onchange = async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            showToast(`Cargando ${files.length} archivo(s)...`);
+            for (let file of files) {
+                if (file.type === 'application/pdf') await processPdf(file);
+                else await processImage(file);
+            }
+            renderGrid();
+            el.fileInput.value = '';
+        };
+
+        async function processPdf(file) {
+            try {
+                const arr = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument(arr).promise;
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const vp = page.getViewport({ scale: 2.5 });
+                    const canvas = document.createElement('canvas');
+                    canvas.height = vp.height; canvas.width = vp.width;
+                    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+                    images.push(createImgObj(canvas.toDataURL('image/jpeg', 0.9), `${file.name}_p${i}`));
+                }
+            } catch (err) { showToast("Error al importar el PDF."); }
+        }
+
+        function processImage(file) {
+            return new Promise(res => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    images.push(createImgObj(e.target.result, file.name));
+                    res();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function createImgObj(src, name) {
+            return {
+                id: Math.random().toString(36).substr(2, 9),
+                original: src,
+                processed: src,
+                name: name,
+                brightness: 100,
+                contrast: 100,
+                isBW: false
+            };
+        }
+
+        function renderGrid() {
+            if (!images.length) {
+                el.emptyState.classList.remove('hidden');
+                el.activeTools.classList.add('hidden');
+                el.imageList.innerHTML = '';
+                return;
+            }
+            el.emptyState.classList.add('hidden');
+            el.activeTools.classList.remove('hidden');
+            el.pageCount.innerText = `${images.length} PÁGINA${images.length>1?'S':''}`;
+            el.imageList.innerHTML = '';
+
+            images.forEach((img, i) => {
+                const card = document.createElement('div');
+                card.className = 'image-card bg-white p-3 rounded-[2.2rem] border border-slate-200 flex flex-col group relative shadow-sm';
+                card.innerHTML = `
+                    <div class="relative aspect-[3/4] bg-slate-50 rounded-[1.8rem] overflow-hidden cursor-pointer mb-4" onclick="openEditor(${i})">
+                        <img src="${img.processed}" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-indigo-900/10 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
+                             <div class="bg-white p-3 rounded-2xl shadow-xl"><i data-lucide="edit" class="w-5 h-5 text-indigo-600"></i></div>
+                        </div>
+                        <div class="absolute top-4 left-4 bg-slate-900 text-white px-3 py-1 rounded-full text-[10px] font-black shadow-lg">PÁG ${i+1}</div>
+                    </div>
+                    <div class="flex items-center justify-between px-2">
+                        <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate max-w-[110px]">${img.name}</span>
+                        <div class="flex gap-1">
+                             <button onclick="move(${i},-1);event.stopPropagation()" class="p-1.5 hover:bg-slate-100 rounded-lg disabled:opacity-0" ${i==0?'disabled':''}><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                             <button onclick="move(${i},1);event.stopPropagation()" class="p-1.5 hover:bg-slate-100 rounded-lg disabled:opacity-0" ${i==images.length-1?'disabled':''}><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                             <button onclick="removeImg(${i});event.stopPropagation()" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                `;
+                el.imageList.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        window.removeImg = i => { images.splice(i, 1); renderGrid(); };
+        window.move = (i, d) => { [images[i], images[i+d]] = [images[i+d], images[i]]; renderGrid(); };
+        window.clearAll = () => { if(confirm("¿Estás seguro de eliminar todo el proyecto?")) { images = []; renderGrid(); } };
+
+        // --- Editor Inteligente ---
+        window.openEditor = (i) => {
+            currentIdx = i;
+            const img = images[i];
+            
+            el.brightness.value = img.brightness;
+            el.contrast.value = img.contrast;
+            el.valBrightness.innerText = img.brightness + '%';
+            el.valContrast.innerText = img.contrast + '%';
+            syncBWUI(img.isBW);
+
+            el.cropperImage.src = img.original;
+            el.cropperModal.classList.remove('hidden');
+            
+            if (cropper) cropper.destroy();
+            el.cropperImage.onload = () => {
+                el.cropperImage.classList.add('opacity-100');
+                cropper = new Cropper(el.cropperImage, {
+                    viewMode: 1,
+                    autoCropArea: 0.95,
+                    checkOrientation: true,
+                    responsive: true,
+                    ready() { updateLiveFilters(); }
+                });
+            };
+        };
+
+        function syncBWUI(isBW) {
+            const circle = el.bwSwitch.querySelector('div');
+            if (isBW) {
+                el.bwSwitch.classList.replace('bg-slate-200', 'bg-indigo-500');
+                el.bwIndicator.classList.add('text-indigo-600', 'bg-indigo-50');
+                circle.style.left = 'calc(100% - 15px)';
+            } else {
+                el.bwSwitch.classList.replace('bg-indigo-500', 'bg-slate-200');
+                el.bwIndicator.classList.remove('text-indigo-600', 'bg-indigo-50');
+                circle.style.left = '3px';
+            }
+        }
+
+        // Filtros en vivo en el editor
+        function updateLiveFilters() {
+            const canvas = document.querySelector('.cropper-canvas');
+            if (!canvas) return;
+            const b = el.brightness.value;
+            const c = el.contrast.value;
+            const isBW = images[currentIdx].isBW;
+            let filter = `brightness(${b}%) contrast(${c}%)`;
+            if (isBW) filter += ` grayscale(1) contrast(2) brightness(1.1)`;
+            canvas.style.filter = filter;
+        }
+
+        el.brightness.oninput = (e) => { el.valBrightness.innerText = e.target.value + '%'; updateLiveFilters(); };
+        el.contrast.oninput = (e) => { el.valContrast.innerText = e.target.value + '%'; updateLiveFilters(); };
+        el.toggleBW.onclick = () => { images[currentIdx].isBW = !images[currentIdx].isBW; syncBWUI(images[currentIdx].isBW); updateLiveFilters(); };
+
+        // --- ALGORITMO MEJORADO: Recorte Dinámico de Hoja ---
+        document.getElementById('smartCropBtn').onclick = () => {
+            const img = new Image();
+            img.onload = () => {
+                const tempCanvas = document.createElement('canvas');
+                const tCtx = tempCanvas.getContext('2d');
+                tempCanvas.width = img.width; tempCanvas.height = img.height;
+                tCtx.drawImage(img, 0, 0);
+                
+                const pixels = tCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height).data;
+                
+                // Calculamos el brillo promedio para ajustar el umbral dinámicamente
+                let totalLum = 0;
+                for(let i=0; i < pixels.length; i+=100) {
+                    totalLum += (0.299 * pixels[i] + 0.587 * pixels[i+1] + 0.114 * pixels[i+2]);
+                }
+                const avgLum = totalLum / (pixels.length / 100);
+                const threshold = Math.max(90, avgLum + 20); // Umbral superior al promedio para detectar papel
+
+                let minX = tempCanvas.width, minY = tempCanvas.height, maxX = 0, maxY = 0;
+                let found = false;
+
+                // Escaneo buscando la densidad de píxeles claros
+                for (let y = 0; y < tempCanvas.height; y += 8) {
+                    for (let x = 0; x < tempCanvas.width; x += 8) {
+                        const i = (y * tempCanvas.width + x) * 4;
+                        const lum = (0.299 * pixels[i] + 0.587 * pixels[i+1] + 0.114 * pixels[i+2]);
+                        
+                        if (lum > threshold) { 
+                            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                            found = true;
+                        }
+                    }
+                }
+
+                if (found) {
+                    const cData = cropper.getCanvasData();
+                    const sX = cData.width / img.width;
+                    const sY = cData.height / img.height;
+                    
+                    // Añadimos un pequeño margen de seguridad del 2%
+                    const padX = (maxX - minX) * 0.02;
+                    const padY = (maxY - minY) * 0.02;
+
+                    cropper.setCropBoxData({
+                        left: cData.left + (Math.max(0, minX - padX) * sX),
+                        top: cData.top + (Math.max(0, minY - padY) * sY),
+                        width: Math.min(img.width, (maxX - minX) + padX*2) * sX,
+                        height: Math.min(img.height, (maxY - minY) + padY*2) * sY
+                    });
+                    showToast("Página detectada con éxito.");
+                } else {
+                    showToast("No se detectó una hoja clara. Ajusta manualmente.");
+                }
+            };
+            img.src = images[currentIdx].original;
+        };
+
+        // Guardar cambios aplicando filtros destructivos
+        document.getElementById('applyCrop').onclick = async () => {
+            const img = images[currentIdx];
+            img.brightness = parseInt(el.brightness.value);
+            img.contrast = parseInt(el.contrast.value);
+            
+            const finalCanvas = cropper.getCroppedCanvas();
+            const fCtx = finalCanvas.getContext('2d');
+            
+            if (img.isBW) {
+                const imgData = fCtx.getImageData(0, 0, finalCanvas.width, finalCanvas.height);
+                const data = imgData.data;
+                for (let i = 0; i < data.length; i += 4) {
+                    const avg = (0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2]);
+                    // Umbralización suave: Blanco puro si es > 155, Negro nítido si < 90
+                    let v = avg > 155 ? 255 : (avg < 90 ? 0 : (avg - 90) * (255 / (155 - 90)));
+                    data[i] = data[i+1] = data[i+2] = v;
+                }
+                fCtx.putImageData(imgData, 0, 0);
+            } else {
+                const temp = document.createElement('canvas');
+                temp.width = finalCanvas.width; temp.height = finalCanvas.height;
+                const tCtx = temp.getContext('2d');
+                tCtx.filter = `brightness(${img.brightness}%) contrast(${img.contrast}%)`;
+                tCtx.drawImage(finalCanvas, 0, 0);
+                fCtx.clearRect(0,0,finalCanvas.width, finalCanvas.height);
+                fCtx.drawImage(temp, 0, 0);
+            }
+
+            img.processed = finalCanvas.toDataURL('image/jpeg', 0.9);
+            renderGrid();
+            el.cropperModal.classList.add('hidden');
+            showToast("Cambios aplicados.");
+        };
+
+        document.getElementById('rotateLeft').onclick = () => cropper.rotate(-90);
+        document.getElementById('rotateRight').onclick = () => cropper.rotate(90);
+        document.getElementById('closeCropper').onclick = () => el.cropperModal.classList.add('hidden');
+
+        // --- Generar PDF ---
+        document.getElementById('generatePdfBtn').onclick = async () => {
+            if (!images.length) return showToast("Primero carga algunas imágenes.");
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const fileName = el.pdfNameInput.value || 'Escaneo';
+
+            for (let i = 0; i < images.length; i++) {
+                if (i > 0) doc.addPage();
+                doc.addImage(images[i].processed, 'JPEG', 10, 10, 190, 277, undefined, 'FAST');
+            }
+            doc.save(`${fileName}.pdf`);
+            showToast("¡PDF Exportado!");
+        };
+
+        document.getElementById('addFilesBtn').onclick = () => el.fileInput.click();
+
+        // --- Lógica PWA Mejorada (Soporte iOS y Rutas dinámicas) ---
+        let deferredPrompt;
+        const installBtn = document.getElementById('installAppBtn');
+
+        // 1. Generar Manifest dinámico para evitar problemas de ruta (start_url)
+        const manifestJSON = {
+            name: "PDF Flow Pro",
+            short_name: "PDF Pro",
+            start_url: window.location.href.split('?')[0],
+            display: "standalone",
+            background_color: "#f8fafc",
+            theme_color: "#4f46e5",
+            icons: [{
+                src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h2'/%3E%3Cpath d='M17 3h2a2 2 0 0 1 2 2v2'/%3E%3Cpath d='M21 17v2a2 2 0 0 1-2 2h-2'/%3E%3Cpath d='M7 21H5a2 2 0 0 1-2-2v-2'/%3E%3Cpath d='M7 8h8'/%3E%3Cpath d='M7 12h10'/%3E%3Cpath d='M7 16h6'/%3E%3C/svg%3E",
+                sizes: "192x192 512x512",
+                type: "image/svg+xml"
+            }]
+        };
+        document.getElementById('pwa-manifest').href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestJSON));
+
+        // 2. Detección de iOS (Apple no soporta el botón automático)
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+        if (isIOS && !isStandalone) {
+            installBtn.classList.remove('hidden');
+            installBtn.onclick = () => showToast("En iPhone: Toca el ícono 'Compartir' ⬆️ y luego 'Añadir a inicio' 📱");
+        }
+
+        // 3. Escuchar el evento de instalación (Android/Chrome/Edge)
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            installBtn.classList.remove('hidden');
+        });
+
+        if (!isIOS) {
+            installBtn.addEventListener('click', async () => {
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    const { outcome } = await deferredPrompt.userChoice;
+                    if (outcome === 'accepted') {
+                        installBtn.classList.add('hidden');
+                    }
+                    deferredPrompt = null;
+                }
+            });
+        }
+
+        // 4. Service Worker más robusto para pasar los checks de Chrome
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', e => self.skipWaiting());
+                self.addEventListener('activate', e => self.clients.claim());
+                self.addEventListener('fetch', e => {
+                    e.respondWith(fetch(e.request).catch(() => new Response('Offline')));
+                });
+            `;
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(err => console.log('SW falló silenciosamente', err));
+        }
+
+        // --- 5. Lógica de Pantalla Completa ---
+        if (!document.fullscreenEnabled) {
+            el.fullscreenBtn.classList.add('hidden'); // Ocultar si Safari/iPhone no lo soporta
+        } else if (isStandalone) {
+            el.fullscreenBtn.classList.add('hidden'); // Ocultar si ya está instalada como PWA nativa
+        }
+
+        el.fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().then(() => {
+                    el.fsIcon.setAttribute('data-lucide', 'minimize');
+                    lucide.createIcons();
+                }).catch(() => showToast("Error al activar pantalla completa"));
+            } else {
+                document.exitFullscreen().then(() => {
+                    el.fsIcon.setAttribute('data-lucide', 'maximize');
+                    lucide.createIcons();
+                });
+            }
+        });
+
+        // Detectar si el usuario sale usando el botón "Atrás" de Android o ESC en PC
+        document.addEventListener('fullscreenchange', () => {
+            if (!document.fullscreenElement) {
+                el.fsIcon.setAttribute('data-lucide', 'maximize');
+                lucide.createIcons();
+            }
+        });
+
+    </script>
+</body>
+</html>
